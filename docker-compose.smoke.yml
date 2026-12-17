@@ -1,0 +1,32 @@
+# Overrides for local CI/smoke tests — no external Traefik network, HTTP on localhost.
+
+services:
+  postgres:
+    ports:
+      - '127.0.0.1:5433:5432'
+
+  relay:
+    network_mode: host
+    networks: !reset []
+    labels: []
+    environment:
+      PUBLIC_BASE_URL: http://127.0.0.1:${RELAY_PORT:-3000}
+      PORT: '${RELAY_PORT:-3000}'
+      # Smoke override: host networking + published Postgres port (production uses postgres:5432 on Compose network).
+      DATABASE_URL: postgres://${POSTGRES_USER:-muse}:${POSTGRES_PASSWORD}@127.0.0.1:5433/${POSTGRES_DB:-muse_relay}
+
+  backup:
+    network_mode: host
+    networks: !reset []
+    environment:
+      PGHOST: 127.0.0.1
+      PGPORT: '5433'
+      RCLONE_SKIP_UPLOAD: 'true'
+      BACKUP_INTERVAL_SECONDS: '86400'
+    volumes:
+      - backup_data:/backups
+
+networks:
+  traefik:
+    external: false
+    name: muse-relay-traefik-unused

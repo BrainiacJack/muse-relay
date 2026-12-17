@@ -1,4 +1,10 @@
 node_modules
 .vercel
-.env*
+.env
+.env.local
+.env.*.local
 !.env.example
+secrets/
+**/rclone.conf
+**/*.age.key
+**/*.age

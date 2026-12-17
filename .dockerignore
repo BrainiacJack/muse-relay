@@ -1,0 +1,16 @@
+node_modules
+.git
+.env
+.env.*
+!.env.example
+secrets
+.smoke-secrets
+.vercel
+*.md
+docker-compose*.yml
+Dockerfile
+docker
+scripts
+setup.sh
+set-webhook.sh
+smoke-test.sh

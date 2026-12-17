@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import * as store from '../lib/store.js';
-import { HttpError } from '../lib/store.js';
+import { HttpError, pingDb } from '../lib/store.js';
 import { notifyGrok } from '../lib/webhook.js';
 import { handleMcp } from '../lib/mcp.js';
 import { openapi } from '../lib/openapi.js';
@@ -43,7 +43,14 @@ export default async function handler(req, res) {
   const ac = new AbortController();
   res.on('close', () => { if (!res.writableEnded) ac.abort(); });
   try {
-    if (path === '/health') return send(res, 200, { status: 'ok' });
+    if (path === '/health') {
+      try {
+        await pingDb();
+        return send(res, 200, { status: 'ok', database: 'up' });
+      } catch {
+        return send(res, 503, { status: 'degraded', database: 'down' });
+      }
+    }
     if (path === '/openapi.json') return send(res, 200, openapi(baseUrl(req)));
     if (path === '/docs' || path === '/' || path === '/llms.txt' || path === '/docs.md') {
       res.statusCode = 200; res.setHeader('content-type', 'text/plain; charset=utf-8');
@@ -121,7 +128,10 @@ export default async function handler(req, res) {
     return send(res, 404, { error: 'not found; see /docs' });
   } catch (e) {
     if (e instanceof HttpError) return send(res, e.status, { error: e.message });
-    if (e?.status === 400 || e?.type === 'entity.too.large') return send(res, 413, { error: 'request body too large (Vercel limit 4.5 MB)' });
+    if (e?.status === 400 || e?.type === 'entity.too.large') {
+      const lim = Number(process.env.MAX_REQUEST_BODY_BYTES) || 5 * 1024 * 1024;
+      return send(res, 413, { error: `request body too large (limit ${lim} bytes)` });
+    }
     console.error(e);
     return send(res, 500, { error: 'internal error' });
   }

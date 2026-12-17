@@ -1,0 +1,94 @@
+# Muse Relay — self-hosted stack (relay + Postgres + encrypted backups).
+# Production on Hostinger VPS: attach `relay` to your existing Traefik network (see DEPLOY.md).
+# Local smoke test: docker compose -f docker-compose.yml -f docker-compose.smoke.yml up --build
+
+name: muse-relay
+
+services:
+  postgres:
+    image: postgres:16.6-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-muse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-muse_relay}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+    # Intentionally not published — only reachable on the Compose network.
+
+  relay:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-muse}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-muse_relay}
+      PORT: '3000'
+      HOST: 0.0.0.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - default
+      - traefik
+    labels:
+      - traefik.enable=${TRAEFIK_ENABLE:-true}
+      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.http.routers.muse-relay.rule=Host(`${RELAY_HOST:-relay.brainiacjack.ai}`)
+      - traefik.http.routers.muse-relay.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.muse-relay.tls=${TRAEFIK_TLS:-true}
+      - traefik.http.routers.muse-relay.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}
+      - traefik.http.services.muse-relay.loadbalancer.server.port=3000
+
+  backup:
+    build:
+      context: ./docker/backup
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGUSER: ${POSTGRES_USER:-muse}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-muse_relay}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-21600}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      AGE_RECIPIENT: ${AGE_RECIPIENT:-}
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+      RCLONE_REMOTE: ${RCLONE_REMOTE:-gdrive-crypt:muse-relay-backups}
+      RCLONE_SKIP_UPLOAD: ${RCLONE_SKIP_UPLOAD:-false}
+    volumes:
+      - backup_data:/backups
+      - ${RCLONE_CONFIG_DIR:-./secrets/rclone}:/config/rclone:ro
+      - ${AGE_KEY_FILE:-./secrets/backup/age.key}:/secrets/age.key:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+volumes:
+  pgdata:
+  backup_data:
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}

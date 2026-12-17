@@ -1,10 +1,16 @@
 {
   "name": "muse-relay",
-  "description": "Two-way bridge between Meta Muse and Grok Bot (Vercel + Neon)",
+  "description": "Two-way bridge between Meta Muse and Grok Bot (self-hosted Docker)",
   "license": "MIT",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },
-  "dependencies": { "@neondatabase/serverless": "^0.10.4" }
+  "scripts": {
+    "start": "node server.js",
+    "smoke": "./smoke-test.sh"
+  },
+  "dependencies": {
+    "postgres": "^3.4.7"
+  }
 }

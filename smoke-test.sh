@@ -27,7 +27,7 @@ if [ -n "$TID" ]; then
   # cleanup: delete the test thread (cascades to messages + attachments)
   if [ -n "${MUSE_RELAY_DATABASE_URL:-}" ]; then
     ( cd "$REPO_DIR" && TID="$TID" DATABASE_URL="$MUSE_RELAY_DATABASE_URL" node -e '
-      import("@neondatabase/serverless").then(async({neon})=>{const sql=neon(process.env.DATABASE_URL);await sql`DELETE FROM threads WHERE id=${process.env.TID}`})' ) \
+      import("postgres").then(async({default:postgres})=>{const sql=postgres(process.env.DATABASE_URL);await sql`DELETE FROM threads WHERE id=${process.env.TID}`;await sql.end()})' ) \
       && ok "cleaned up test thread" || bad "cleanup"
   fi
 fi
