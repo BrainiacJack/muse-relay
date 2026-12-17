@@ -26,6 +26,16 @@ services:
     volumes:
       - backup_data:/backups
 
+  pocket-uploader:
+    network_mode: host
+    networks: !reset []
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-muse}:${POSTGRES_PASSWORD}@127.0.0.1:5433/${POSTGRES_DB:-muse_relay}
+      RCLONE_SKIP_UPLOAD: 'false'
+      POCKET_GDRIVE_TARGET: ${POCKET_SMOKE_GDRIVE_TARGET:-localpocket:/tmp/pocket-smoke-gdrive}
+    volumes:
+      - ${POCKET_SMOKE_UPLOAD_ROOT:-./.smoke-secrets/pocket-upload}:/tmp/pocket-smoke-gdrive
+
 networks:
   traefik:
     external: false

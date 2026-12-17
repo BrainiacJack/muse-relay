@@ -8,7 +8,8 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server.js",
-    "smoke": "./smoke-test.sh"
+    "smoke": "./smoke-test.sh",
+    "test": "node --test test/*.js"
   },
   "dependencies": {
     "postgres": "^3.4.7"

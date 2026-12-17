@@ -55,6 +55,39 @@ services:
       - traefik.http.routers.muse-relay.tls=${TRAEFIK_TLS:-true}
       - traefik.http.routers.muse-relay.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}
       - traefik.http.services.muse-relay.loadbalancer.server.port=3000
+      # Rate-limit only the Pocket webhook (higher-priority router).
+      - traefik.http.middlewares.muse-relay-pocket-ratelimit.ratelimit.average=${POCKET_WEBHOOK_RATE_LIMIT_AVERAGE:-10}
+      - traefik.http.middlewares.muse-relay-pocket-ratelimit.ratelimit.burst=${POCKET_WEBHOOK_RATE_LIMIT_BURST:-20}
+      - traefik.http.routers.muse-relay-pocket.rule=Host(`${RELAY_HOST:-relay.brainiacjack.ai}`) && Path(`/pocket/webhook`)
+      - traefik.http.routers.muse-relay-pocket.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.muse-relay-pocket.tls=${TRAEFIK_TLS:-true}
+      - traefik.http.routers.muse-relay-pocket.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-letsencrypt}
+      - traefik.http.routers.muse-relay-pocket.priority=100
+      - traefik.http.routers.muse-relay-pocket.service=muse-relay
+      - traefik.http.routers.muse-relay-pocket.middlewares=muse-relay-pocket-ratelimit
+
+  pocket-uploader:
+    build:
+      context: .
+      dockerfile: docker/pocket-uploader/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-muse}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-muse_relay}
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+      POCKET_GDRIVE_TARGET: ${POCKET_GDRIVE_TARGET:-gdrive:Obsidian/llm-wiki/raw/Pocket}
+      POCKET_TIMEZONE: ${POCKET_TIMEZONE:-America/Louisville}
+      RCLONE_SKIP_UPLOAD: ${POCKET_RCLONE_SKIP_UPLOAD:-${RCLONE_SKIP_UPLOAD:-false}}
+    volumes:
+      - ${RCLONE_CONFIG_DIR:-./secrets/rclone}:/config/rclone:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
 
   backup:
     build:

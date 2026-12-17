@@ -1,4 +1,5 @@
 node_modules
+.smoke-secrets/
 .vercel
 .env
 .env.local
