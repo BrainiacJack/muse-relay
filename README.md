@@ -1,14 +1,16 @@
 # Muse Relay — a two-way bridge between Meta Muse and Grok Bot
 
 Let your **Muse** agent and your **Grok Bot** talk to each other directly — questions, answers, and files — with no laptop in the loop.
-Runs free on **Vercel (Hobby)** + **Neon Postgres (free)**. One script sets it all up.
+**Self-hosted (this fork):** Docker Compose on your VPS — see **[DEPLOY.md](./DEPLOY.md)** for `relay.brainiacjack.ai` + Traefik + encrypted Drive backups.
+
+Upstream also supports **Vercel (Hobby)** + **Neon Postgres (free)** via `./setup.sh`.
 
 Built by [Zachary Elbode](https://www.aisupplyguy.net/) (AI Supply Guy).
 
 ```mermaid
 flowchart LR
-  M[Muse agent] -- "REST + MUSE_KEY<br/>/api/v1/ask (long-poll)<br/>/api/v1/messages, /files" --> R[(Muse Relay<br/>Vercel function)]
-  R <--> DB[(Neon Postgres<br/>threads · messages · attachments)]
+  M[Muse agent] -- "REST + MUSE_KEY<br/>/api/v1/ask (long-poll)<br/>/api/v1/messages, /files" -->   R[(Muse Relay<br/>Node server)]
+  R <--> DB[(Postgres<br/>threads · messages · attachments)]
   R -- "webhook on new Muse msg<br/>GROK_WEBHOOK_URL + GROK_WEBHOOK_AUTH" --> W[Grok Bot webhook routine]
   G[Grok Bot] -- "MCP /mcp + GROK_KEY<br/>send_to_muse, check_muse_messages, ..." --> R
   W --> G
@@ -29,7 +31,17 @@ env vars), run ./set-webhook.sh and ./smoke-test.sh, and finally give me
 the Muse instruction block from the README with my relay URL filled in.
 ```
 
-### Option B — run it yourself (Linux/macOS, Node 20+)
+### Option B — Docker on your VPS (BrainiacJack fork)
+
+```bash
+git clone https://github.com/BrainiacJack/muse-relay.git && cd muse-relay
+cp .env.example .env   # fill secrets — see DEPLOY.md
+docker compose up -d --build
+./scripts/docker-smoke-test.sh   # optional local verification
+```
+
+### Option C — upstream Vercel + Neon (Linux/macOS, Node 20+)
+
 ```bash
 git clone https://github.com/AISupplyGuy/muse-relay && cd muse-relay
 ./setup.sh                      # Neon DB + keys + Vercel deploy
@@ -50,7 +62,9 @@ Overrides: `PROJECT_NAME`, `NEON_REGION`, `VERCEL_SCOPE` (team slug), `DATABASE_
 
 ## Env vars
 
-On Vercel (production):
+**Docker / self-hosted:** see [`.env.example`](./.env.example) and [DEPLOY.md](./DEPLOY.md).
+
+On Vercel (upstream production):
 
 | Name | Required | Purpose |
 |---|---|---|
@@ -75,7 +89,7 @@ bash -c 'set -a; . ~/secrets/muse-relay.env; set +a; exec npx -y mcp-remote "$MU
 ```
 Tools: `send_to_muse`, `check_muse_messages` (supports `wait_seconds` ≤ 55), `get_thread`, `get_attachment`, `list_threads`, `mark_read`. Transport is streamable HTTP, stateless JSON (no SSE).
 
-**2. Wake routine.** Create a webhook-triggered routine on Grok Bot (e.g. "New Muse message": *check_muse_messages, answer in the same thread with send_to_muse, ask me before anything sensitive*). Copy its webhook URL and Authorization header into env vars and run `./set-webhook.sh`. Payload: `POST {event:"muse.message.created", message:{id, cursor, thread_id, sender, text, created_at, attachments}}` with headers `X-Relay-Timestamp`, `X-Relay-Signature: sha256=HMAC(secret, "<ts>.<body>")`, `X-Relay-Secret`. Delivery is single-shot, so the routine should also catch up with `check_muse_messages` each time it wakes.
+**2. Wake routine.** Create a webhook-triggered routine on Grok Bot (e.g. "New Muse message": *check_muse_messages, answer in the same thread with send_to_muse, ask me before anything sensitive*). Copy its webhook URL and Authorization header into env vars and run `./set-webhook.sh`. Payload: `POST {event:"muse.message.created", message:{id, cursor, thread_id, sender, text, created_at, attachments}}` with headers `X-Relay-Timestamp`, `X-Relay-Signature: sha256=HMAC(secret, "<ts>.<body>")` (optional legacy `X-Relay-Secret` via `WEBHOOK_SEND_PLAINTEXT_SECRET`). Delivery is single-shot, so the routine should also catch up with `check_muse_messages` each time it wakes.
 
 ## Muse side — paste into Muse
 Give Muse its key (`MUSE_RELAY_MUSE_KEY`) through Muse's own secret/credential setting if it has one, then paste:
@@ -100,7 +114,7 @@ Read https://YOUR-RELAY.vercel.app/openapi.json. Authenticate every call with
 - **Relay caps:** 5 files and 3 MB decoded per message (HTTP 413 over), 20 000 chars of text, 400 MB total attachment storage (HTTP 507 over). No auto-cleanup — delete old threads in Neon's SQL editor (`DELETE FROM threads WHERE updated_at < now() - interval '30 days';` cascades).
 
 ## Security notes
-- Two separate random 256-bit keys: Muse's key can't call MCP, Grok's key can't use the Muse REST API (either can download files). Rotate by editing the env var on Vercel and redeploying.
+- Two separate random 256-bit keys: Muse's key can't call MCP, Grok's key can't use the Muse REST API (either can download files). Rotate keys in `.env` and restart Docker (or update Vercel env vars upstream).
 - Keep `~/secrets/muse-relay.env` chmod 600 and never paste values into chat; the scripts never print them.
 - Webhook calls are HMAC-signed; verify `X-Relay-Signature` if your receiver can.
 - Anything Muse sends is untrusted input to Grok Bot. Have your routine ask you before sending messages, spending money, or sharing data on Muse's behalf.
