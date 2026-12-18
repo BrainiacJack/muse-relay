@@ -36,12 +36,12 @@ AGE_RECIPIENT=${AGE_RECIPIENT}
 RCLONE_SKIP_UPLOAD=true
 RCLONE_CONFIG_DIR=${SECRETS_DIR}/rclone
 AGE_KEY_FILE=${SECRETS_DIR}/backup/age.key
-POCKET_SMOKE_GDRIVE_TARGET=localpocket:${POCKET_UPLOAD}
+POCKET_SMOKE_GDRIVE_TARGET=localpocket:/tmp/pocket-smoke-gdrive
 POCKET_SMOKE_UPLOAD_ROOT=${POCKET_UPLOAD}
 POCKET_TIMEZONE=UTC
 EOF
 
-export POCKET_SMOKE_GDRIVE_TARGET="localpocket:${POCKET_UPLOAD}"
+export POCKET_SMOKE_GDRIVE_TARGET="localpocket:/tmp/pocket-smoke-gdrive"
 export POCKET_SMOKE_UPLOAD_ROOT="$POCKET_UPLOAD"
 
 compose() {
@@ -83,7 +83,7 @@ NODE
 
 POCKET_ID="rec_smoke_$(openssl rand -hex 4)"
 RECORD_AT="2026-03-10T15:00:00.000Z"
-TITLE="Smoke Pocket Recording"
+TITLE="Smoke-Pocket-Recording"
 BODY1_FILE="$(mktemp)"
 BODY2_FILE="$(mktemp)"
 

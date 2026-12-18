@@ -78,7 +78,8 @@ services:
       RCLONE_CONFIG: /config/rclone/rclone.conf
       POCKET_GDRIVE_TARGET: ${POCKET_GDRIVE_TARGET:-gdrive:Obsidian/llm-wiki/raw/Pocket}
       POCKET_TIMEZONE: ${POCKET_TIMEZONE:-America/Louisville}
-      RCLONE_SKIP_UPLOAD: ${POCKET_RCLONE_SKIP_UPLOAD:-${RCLONE_SKIP_UPLOAD:-false}}
+      # Never inherit backup's RCLONE_SKIP_UPLOAD from .env — pocket uploads must opt out via POCKET_RCLONE_SKIP_UPLOAD only.
+      RCLONE_SKIP_UPLOAD: ${POCKET_RCLONE_SKIP_UPLOAD:-false}
     volumes:
       - ${RCLONE_CONFIG_DIR:-./secrets/rclone}:/config/rclone:ro
     depends_on:
