@@ -191,9 +191,12 @@ To **replace** production data: stop relay, restore over `muse_relay` (script dr
 
 ```bash
 ./scripts/docker-smoke-test.sh
+./scripts/pocket-webhook-smoke-test.sh
 ```
 
 Uses `docker-compose.smoke.yml` (host networking workaround where needed; production uses `postgres:5432` on the Compose network).
+
+**GitHub Actions:** `.github/workflows/ci.yml` runs on pull requests and pushes to `main` (Compose validation, unit tests, `npm audit`, both smoke scripts; no external API or Drive calls).
 
 ## 8. Upgrades
 
