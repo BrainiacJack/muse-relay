@@ -9,7 +9,8 @@ secrets
 *.md
 docker-compose*.yml
 Dockerfile
-docker
+# Backup image builds from ./docker/backup; pocket-uploader needs docker/pocket-uploader from repo root context.
+docker/backup
 scripts
 setup.sh
 set-webhook.sh

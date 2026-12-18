@@ -9,6 +9,7 @@ cd "$ROOT"
 SECRETS_DIR="$ROOT/.smoke-secrets"
 mkdir -p "$SECRETS_DIR/backup" "$SECRETS_DIR/rclone"
 chmod 700 "$SECRETS_DIR"
+touch "$SECRETS_DIR/rclone/rclone.conf"
 
 if [[ ! -f "$SECRETS_DIR/backup/age.key" ]]; then
   age-keygen -o "$SECRETS_DIR/backup/age.key" >/dev/null
