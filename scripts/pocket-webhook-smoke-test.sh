@@ -39,6 +39,7 @@ AGE_KEY_FILE=${SECRETS_DIR}/backup/age.key
 POCKET_SMOKE_GDRIVE_TARGET=localpocket:/tmp/pocket-smoke-gdrive
 POCKET_SMOKE_UPLOAD_ROOT=${POCKET_UPLOAD}
 POCKET_TIMEZONE=UTC
+POCKET_RCLONE_SKIP_UPLOAD=false
 EOF
 
 export POCKET_SMOKE_GDRIVE_TARGET="localpocket:/tmp/pocket-smoke-gdrive"
@@ -141,7 +142,11 @@ for _ in $(seq 1 30); do
   fi
   sleep 2
 done
-[ -n "$FOLDER_REL" ] || die "uploaded files not found under Conversations/2026/03/2026-03-10/${TITLE}"
+[ -n "$FOLDER_REL" ] || {
+  compose logs pocket-uploader --tail 80 >&2 || true
+  find "$POCKET_UPLOAD" -type f 2>/dev/null | head -20 >&2 || true
+  die "uploaded files not found under Conversations/2026/03/2026-03-10/${TITLE}"
+}
 
 for f in summary.md transcript.md action-items.md mindmap.md; do
   [ -f "$POCKET_UPLOAD/$FOLDER_REL/$f" ] || die "missing $f"

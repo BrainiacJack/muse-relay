@@ -5,9 +5,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { ensureSchema } from '../../lib/store.js';
-import { claimNextUploadJob, completeUploadJob, requeueStuckJobs } from '../../lib/pocket-store.js';
-import { ALLOWED_FILES, filesFromRecord } from '../../lib/pocket/format.js';
+import { ensureSchema } from './lib/store.js';
+import { claimNextUploadJob, completeUploadJob, requeueStuckJobs } from './lib/pocket-store.js';
+import { ALLOWED_FILES, filesFromRecord } from './lib/pocket/format.js';
 
 const POLL_MS = Number(process.env.POCKET_UPLOADER_POLL_MS) || 3000;
 const TARGET = (process.env.POCKET_GDRIVE_TARGET || 'gdrive:Obsidian/llm-wiki/raw/Pocket').replace(/\/$/, '');
