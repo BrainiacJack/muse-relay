@@ -103,20 +103,25 @@ fs.writeFileSync(process.argv[1], JSON.stringify(p));
 
 mapfile -t HDR1 < <(sign_headers "$BODY1_FILE")
 TS1="${HDR1[0]}"; SIG1="${HDR1[1]}"
-BODY1="$(cat "$BODY1_FILE")"
-CODE_BAD="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/pocket/webhook" \
+[ -n "$TS1" ] && [ -n "$SIG1" ] || die "failed to generate webhook signature"
+INVALID_SIG="$(printf '%064x' 0)"
+mapfile -t HDR_BAD < <(sign_headers "$BODY1_FILE")
+TS_BAD="${HDR_BAD[0]}"
+CODE_BAD="$(curl -s -o /tmp/pocket-smoke-bad.json -w '%{http_code}' -X POST "$BASE/pocket/webhook" \
   -H 'content-type: application/json' \
-  -H "X-HeyPocket-Timestamp: $TS1" \
-  -H 'X-HeyPocket-Signature: deadbeef' \
-  -d "$BODY1")"
-[ "$CODE_BAD" = 401 ] || die "expected 401 for bad HMAC, got $CODE_BAD"
+  -H "X-HeyPocket-Timestamp: $TS_BAD" \
+  -H "X-HeyPocket-Signature: $INVALID_SIG" \
+  --data-binary @"$BODY1_FILE")"
+[ "$CODE_BAD" = 401 ] || die "expected 401 for bad HMAC, got $CODE_BAD ($(cat /tmp/pocket-smoke-bad.json 2>/dev/null || true))"
 log "PASS invalid HMAC rejected (401)"
 
+mapfile -t HDR_OK < <(sign_headers "$BODY1_FILE")
+TS_OK="${HDR_OK[0]}"; SIG_OK="${HDR_OK[1]}"
 CODE_GOOD="$(curl -s -o /tmp/pocket-smoke-resp.json -w '%{http_code}' -X POST "$BASE/pocket/webhook" \
   -H 'content-type: application/json' \
-  -H "X-HeyPocket-Timestamp: $TS1" \
-  -H "X-HeyPocket-Signature: $SIG1" \
-  -d "$BODY1")"
+  -H "X-HeyPocket-Timestamp: $TS_OK" \
+  -H "X-HeyPocket-Signature: $SIG_OK" \
+  --data-binary @"$BODY1_FILE")"
 [ "$CODE_GOOD" = 200 ] || die "expected 200 for valid webhook, got $CODE_GOOD"
 log "PASS valid signed webhook accepted (200)"
 
