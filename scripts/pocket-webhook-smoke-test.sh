@@ -48,8 +48,12 @@ compose() {
   docker compose --env-file "$ENV_FILE" -f docker-compose.yml -f docker-compose.smoke.yml "$@"
 }
 
+BODY1_FILE=""
+BODY2_FILE=""
+cleanup_body_files() { rm -f "${BODY1_FILE:-}" "${BODY2_FILE:-}"; }
+
 cp "$ENV_FILE" "$ROOT/.env"
-cleanup_env() { rm -f "$ROOT/.env"; }
+cleanup_env() { rm -f "$ROOT/.env"; cleanup_body_files; }
 trap cleanup_env EXIT
 
 rm -rf "$POCKET_UPLOAD"/*
@@ -82,25 +86,29 @@ RECORD_AT="2026-03-10T15:00:00.000Z"
 TITLE="Smoke Pocket Recording"
 BODY1_FILE="$(mktemp)"
 BODY2_FILE="$(mktemp)"
-cleanup_body_files() { rm -f "$BODY1_FILE" "$BODY2_FILE"; }
-trap cleanup_body_files EXIT
+cleanup_body_files() { rm -f "${BODY1_FILE:-}" "${BODY2_FILE:-}"; }
 
-node -e "
-const fs=require('fs');
-const id=process.env.ID, title=process.env.TITLE, at=process.env.AT;
-const p={
-  event:'summary.completed',
-  timestamp:'2026-03-10T16:00:00.000Z',
-  recording:{id,title,recordingAt:at},
-  summarizations:{s1:{v2:{
-    summary:{markdown:'## Summary\\n\\nHello from smoke test.'},
-    actionItems:{actionItems:[{title:'Follow up',isCompleted:false}]},
-    mindMap:{nodes:[{id:'r',label:'Root'},{id:'c',label:'Child'}]}
-  }}},
-  transcript:[{speaker:'SPEAKER_00',speakerName:'Tester',text:'Hello',start:0}]
+OUT_FILE="$BODY1_FILE" ID="$POCKET_ID" TITLE="$TITLE" AT="$RECORD_AT" node <<'NODE'
+const fs = require('fs');
+const { ID: id, TITLE: title, AT: at, OUT_FILE: out } = process.env;
+const p = {
+  event: 'summary.completed',
+  timestamp: '2026-03-10T16:00:00.000Z',
+  recording: { id, title, recordingAt: at },
+  summarizations: {
+    s1: {
+      v2: {
+        summary: { markdown: '## Summary\n\nHello from smoke test.' },
+        actionItems: { actionItems: [{ title: 'Follow up', isCompleted: false }] },
+        mindMap: { nodes: [{ id: 'r', label: 'Root' }, { id: 'c', label: 'Child' }] },
+      },
+    },
+  },
+  transcript: [{ speaker: 'SPEAKER_00', speakerName: 'Tester', text: 'Hello', start: 0 }],
 };
-fs.writeFileSync(process.argv[1], JSON.stringify(p));
-" ID="$POCKET_ID" TITLE="$TITLE" AT="$RECORD_AT" "$BODY1_FILE"
+fs.writeFileSync(out, JSON.stringify(p));
+NODE
+[ -s "$BODY1_FILE" ] || die "failed to write webhook body fixture"
 
 mapfile -t HDR1 < <(sign_headers "$BODY1_FILE")
 TS1="${HDR1[0]}"; SIG1="${HDR1[1]}"
@@ -147,17 +155,18 @@ COUNT="$(find "$POCKET_UPLOAD/$FOLDER_REL" -maxdepth 1 -type f | wc -l)"
 [ "$COUNT" -eq 4 ] || die "expected 4 files in folder, got $COUNT"
 log "PASS only allowlisted .md files in folder"
 
-node -e "
-const fs=require('fs');
-const id=process.env.ID, at=process.env.AT;
-const p={
-  event:'summary.regenerated',
-  timestamp:'2026-03-10T17:00:00.000Z',
-  recording:{id,title:'Renamed Title',recordingAt:at},
-  summarizations:{s1:{v2:{summary:{markdown:'## Updated\\n\\nRegenerated.'}}}}
+OUT_FILE="$BODY2_FILE" ID="$POCKET_ID" AT="$RECORD_AT" node <<'NODE'
+const fs = require('fs');
+const { ID: id, AT: at, OUT_FILE: out } = process.env;
+const p = {
+  event: 'summary.regenerated',
+  timestamp: '2026-03-10T17:00:00.000Z',
+  recording: { id, title: 'Renamed Title', recordingAt: at },
+  summarizations: { s1: { v2: { summary: { markdown: '## Updated\n\nRegenerated.' } } } },
 };
-fs.writeFileSync(process.argv[1], JSON.stringify(p));
-" ID="$POCKET_ID" AT="$RECORD_AT" "$BODY2_FILE"
+fs.writeFileSync(out, JSON.stringify(p));
+NODE
+[ -s "$BODY2_FILE" ] || die "failed to write second webhook body fixture"
 mapfile -t HDR2 < <(sign_headers "$BODY2_FILE")
 TS2="${HDR2[0]}"; SIG2="${HDR2[1]}"
 curl -sf -X POST "$BASE/pocket/webhook" \
