@@ -86,7 +86,6 @@ RECORD_AT="2026-03-10T15:00:00.000Z"
 TITLE="Smoke Pocket Recording"
 BODY1_FILE="$(mktemp)"
 BODY2_FILE="$(mktemp)"
-cleanup_body_files() { rm -f "${BODY1_FILE:-}" "${BODY2_FILE:-}"; }
 
 OUT_FILE="$BODY1_FILE" ID="$POCKET_ID" TITLE="$TITLE" AT="$RECORD_AT" node <<'NODE'
 const fs = require('fs');
