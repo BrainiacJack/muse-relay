@@ -82,7 +82,8 @@ RECORD_AT="2026-03-10T15:00:00.000Z"
 TITLE="Smoke Pocket Recording"
 BODY1_FILE="$(mktemp)"
 BODY2_FILE="$(mktemp)"
-trap 'rm -f "$BODY1_FILE" "$BODY2_FILE"' RETURN
+cleanup_body_files() { rm -f "$BODY1_FILE" "$BODY2_FILE"; }
+trap cleanup_body_files EXIT
 
 node -e "
 const fs=require('fs');
