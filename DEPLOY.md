@@ -138,7 +138,7 @@ The relay exposes an isolated webhook at **`POST https://relay.brainiacjack.ai/p
 4. Optional: `POCKET_API_KEY=pk_...` to fetch full transcript/summary from the Pocket Public API when a webhook payload is partial.
 5. **Disable** any legacy Google Apps Script Pocket pipeline that writes the same vault path, or you will get duplicate folders/files.
 6. `docker compose up -d` starts **`pocket-uploader`** (256M limit); it polls Postgres for upload jobs and runs `rclone copy` into  
-   `…/raw/Pocket/Conversations/YYYY/MM/YYYY-MM-DD/{title}/` with only `summary.md`, `transcript.md`, `action-items.md`, and `mindmap.md`.
+   `…/raw/Pocket/Conversations/YYYY/MM/YYYY-MM-DD/{title}/` (year and month folders required; not `Conversations/YYYY-MM-DD/{title}`) with only `summary.md`, `transcript.md`, `action-items.md`, and `mindmap.md`. Existing Postgres rows with a shallow legacy path are upgraded on the next webhook for that `pocket_id`.
 
 Traefik applies a **rate limit** middleware to `/pocket/webhook` only (see `POCKET_WEBHOOK_RATE_LIMIT_*` in `.env.example`).
 

@@ -1,7 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { buildFolderRelPath, sanitizeTitle } from '../lib/pocket/paths.js';
+import {
+  buildFolderRelPath,
+  isCanonicalFolderRelPath,
+  resolveFolderRelPath,
+  sanitizeTitle,
+} from '../lib/pocket/paths.js';
 import { formatTranscript, formatActionItems } from '../lib/pocket/format.js';
 import { verifyPocketSignature, pocketRouteRejectsApiKey } from '../lib/pocket/signature.js';
 
@@ -19,6 +24,42 @@ describe('pocket paths', () => {
       timeZone: 'UTC',
     });
     assert.match(p, /^Conversations\/2026\/06\/2026-06-15\/Team Sync$/);
+    assert.equal(isCanonicalFolderRelPath(p), true);
+  });
+
+  it('uses America/Louisville calendar date for folder segments', () => {
+    const p = buildFolderRelPath({
+      recordingAt: '2026-01-15T06:00:00.000Z',
+      title: 'Late night',
+      pocketId: 'rec_2',
+      timeZone: 'America/Louisville',
+    });
+    assert.match(p, /^Conversations\/2026\/01\/2026-01-15\/Late night$/);
+  });
+
+  it('upgrades legacy shallow folder paths', () => {
+    const p = resolveFolderRelPath({
+      existingFolderRel: 'Conversations/2026-03-10/Old Title',
+      recordingAt: '2026-03-10T15:00:00.000Z',
+      title: 'Old Title',
+      pocketId: 'rec_3',
+      timeZone: 'UTC',
+    });
+    assert.equal(p, 'Conversations/2026/03/2026-03-10/Old Title');
+  });
+
+  it('keeps canonical folder paths stable', () => {
+    const existing = 'Conversations/2026/03/2026-03-10/Old Title';
+    assert.equal(
+      resolveFolderRelPath({
+        existingFolderRel: existing,
+        recordingAt: '2026-06-01T00:00:00.000Z',
+        title: 'Renamed',
+        pocketId: 'rec_3',
+        timeZone: 'UTC',
+      }),
+      existing,
+    );
   });
 });
 
