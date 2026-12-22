@@ -5,6 +5,7 @@ import { notifyGrok } from '../lib/webhook.js';
 import { handleMcp } from '../lib/mcp.js';
 import { openapi } from '../lib/openapi.js';
 import { docsText } from '../lib/docs.js';
+import { handlePocketWebhook } from '../lib/pocket/handler.js';
 
 const keyEq = (a, b) => {
   if (!a || !b) return false;
@@ -15,6 +16,12 @@ function presentedKey(req) {
   const h = req.headers.authorization || '';
   const m = h.match(/^Bearer\s+(.+)$/i);
   return (m ? m[1] : req.headers['x-api-key'] || '').trim();
+}
+/** Pocket webhook secret must not authenticate Muse/Grok routes. */
+function isPocketWebhookSecret(key) {
+  const pocket = process.env.POCKET_WEBHOOK_SECRET?.trim();
+  if (!pocket || !key) return false;
+  return keyEq(key, pocket);
 }
 function baseUrl(req) {
   if (process.env.PUBLIC_BASE_URL) return process.env.PUBLIC_BASE_URL.replace(/\/$/, '');
@@ -57,9 +64,18 @@ export default async function handler(req, res) {
       return res.end(docsText(baseUrl(req)));
     }
 
+    // --- Pocket (HeyPocket) webhook — HMAC only; never MUSE_KEY / GROK_KEY ---
+    if (path === '/pocket/webhook') {
+      const raw = Buffer.isBuffer(req.body) ? req.body : typeof req.body === 'string' ? Buffer.from(req.body) : Buffer.alloc(0);
+      const out = await handlePocketWebhook(req, raw);
+      return send(res, 200, out);
+    }
+
     // --- MCP for Grok Bot ---
     if (path === '/mcp') {
-      if (!keyEq(presentedKey(req), process.env.GROK_KEY)) return send(res, 401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' });
+      const gk = presentedKey(req);
+      if (isPocketWebhookSecret(gk)) return send(res, 401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' });
+      if (!keyEq(gk, process.env.GROK_KEY)) return send(res, 401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' });
       if (req.method === 'GET') return send(res, 405, { error: 'SSE stream not supported; POST JSON-RPC requests' }, { allow: 'POST, DELETE' });
       if (req.method === 'DELETE') return send(res, 200, {});
       if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
@@ -74,6 +90,7 @@ export default async function handler(req, res) {
     const fm = path.match(/^\/api\/v1\/files\/([^/]+)$/);
     if (fm) {
       const k = presentedKey(req);
+      if (isPocketWebhookSecret(k)) return send(res, 401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' });
       if (!keyEq(k, process.env.MUSE_KEY) && !keyEq(k, process.env.GROK_KEY)) return send(res, 401, { error: 'unauthorized' }, { 'www-authenticate': 'Bearer' });
       if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
       const a = await store.getAttachment(decodeURIComponent(fm[1]));
@@ -90,7 +107,9 @@ export default async function handler(req, res) {
 
     // --- REST for Muse ---
     if (path.startsWith('/api/v1/')) {
-      if (!keyEq(presentedKey(req), process.env.MUSE_KEY)) return send(res, 401, { error: 'unauthorized: send the Muse API key as "Authorization: Bearer <key>"' }, { 'www-authenticate': 'Bearer' });
+      const mk = presentedKey(req);
+      if (isPocketWebhookSecret(mk)) return send(res, 401, { error: 'unauthorized: send the Muse API key as "Authorization: Bearer <key>"' }, { 'www-authenticate': 'Bearer' });
+      if (!keyEq(mk, process.env.MUSE_KEY)) return send(res, 401, { error: 'unauthorized: send the Muse API key as "Authorization: Bearer <key>"' }, { 'www-authenticate': 'Bearer' });
       if (path === '/api/v1/signal' && req.method === 'GET') return send(res, 200, await store.signal('muse'));
       if (path === '/api/v1/ask') {
         if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
